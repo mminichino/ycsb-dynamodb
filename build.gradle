@@ -164,6 +164,12 @@ jreleaser {
             repoOwner = 'mminichino'
             name = 'ycsb-dynamodb'
             branch = 'main'
+            // Recreate the GitHub release for the current build.gradle version on each publish.
+            overwrite = true
+            // Avoid listing/closing milestones; GITHUB_TOKEN with contents:write cannot use that API.
+            milestone {
+                close = false
+            }
             changelog {
                 enabled = false
             }
