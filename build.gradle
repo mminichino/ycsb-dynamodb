@@ -1,0 +1,189 @@
+import java.nio.file.Files
+import java.nio.file.Paths
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+
+plugins {
+    id 'java'
+    id 'java-library'
+    id 'distribution'
+    id 'application'
+    id 'org.jreleaser' version '1.24.0'
+}
+
+group = 'com.codelry.util.ycsb.dynamodb'
+version = '1.0.0'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'com.codelry.util.ycsb:ycsb-core:0.18.8'
+    implementation platform('software.amazon.awssdk:bom:2.61.0')
+    implementation 'software.amazon.awssdk:dynamodb'
+    implementation 'software.amazon.awssdk:apache-client'
+    // Credential providers for AWS SSO (`aws sso login`) and `aws login` profiles
+    runtimeOnly 'software.amazon.awssdk:sso'
+    runtimeOnly 'software.amazon.awssdk:ssooidc'
+    runtimeOnly 'software.amazon.awssdk:signin'
+    implementation 'org.slf4j:slf4j-api:2.0.18'
+    implementation 'org.apache.logging.log4j:log4j-core:2.26.0'
+    testImplementation platform('org.junit:junit-bom:5.10.0')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation platform('org.testcontainers:testcontainers-bom:2.0.5')
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+    testImplementation 'org.testcontainers:testcontainers'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+tasks.compileJava {
+    options.release = 17
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    onlyIf {
+        gradle.startParameter.taskNames.any { it.toLowerCase().contains('test') }
+    }
+    testLogging {
+        events "PASSED", "SKIPPED", "FAILED"
+        exceptionFormat = TestExceptionFormat.FULL
+        showStandardStreams true
+    }
+}
+
+tasks.register('printTestClasspath') {
+    doLast {
+        println "Test Classpath:"
+        sourceSets.test.runtimeClasspath.each { file ->
+            println file.absolutePath
+        }
+    }
+}
+
+tasks.register('updateAppVersionProperties') {
+    def appPropertiesFile = file("src/main/resources/project.properties")
+    def version = project.version.toString()
+    doLast {
+        def properties = new Properties()
+        if (appPropertiesFile.exists()) {
+            appPropertiesFile.withInputStream { properties.load(it) }
+        }
+        properties.setProperty("version", version)
+        appPropertiesFile.withWriter { properties.store(it, null) }
+    }
+}
+
+tasks.register('updateReadmeAppVersion') {
+    def readmeFile = file('README.md')
+    def version = project.version.toString()
+    doLast {
+        def text = readmeFile.getText('UTF-8')
+        text = text.replaceFirst(/(?m)^# DynamoDB YCSB \d+\.\d+\.\d+/, "# DynamoDB YCSB ${version}")
+        text = text.replaceAll(
+                /releases\/download\/v\d+\.\d+\.\d+\/ycsb-dynamodb-\d+\.\d+\.\d+\.zip/,
+                "releases/download/v${version}/ycsb-dynamodb-${version}.zip"
+        )
+        readmeFile.write(text, 'UTF-8')
+    }
+}
+
+processResources.dependsOn updateAppVersionProperties, updateReadmeAppVersion
+
+tasks.withType(Test).configureEach {
+    environment 'TESTCONTAINERS_RYUK_DISABLED', 'true'
+    doFirst {
+        def envFile = file('.env')
+        if (envFile.exists()) {
+            Files.readAllLines(Paths.get(envFile.toURI())).each { line ->
+                if (line && !line.startsWith('#')) {
+                    def parts = line.split('=', 2)
+                    if (parts.length == 2) {
+                        environment parts[0].trim(), parts[1].trim()
+                    }
+                }
+            }
+        }
+    }
+}
+
+sourceSets {
+    test {
+        resources {
+            srcDir 'src/test/conf'
+            include '**/*'
+        }
+    }
+}
+
+application {
+    mainClass = 'com.codelry.util.ycsb.RunBenchmark'
+    applicationDistribution.from("src/main/conf/") {
+        into "conf"
+    }
+}
+
+tasks.named("startScripts") {
+    doLast {
+        def unixScript = file("${outputDir}/${project.name}")
+        unixScript.text = unixScript.text.replace(
+                'CLASSPATH=$APP_HOME/lib',
+                'CLASSPATH=$APP_HOME/conf:$APP_HOME/lib'
+        )
+
+        def windowsScript = file("$outputDir/${project.name}.bat")
+        windowsScript.text = windowsScript.text.replace(
+                'set CLASSPATH=%APP_HOME%\\lib',
+                'set CLASSPATH=%APP_HOME%\\conf;%APP_HOME%\\lib'
+        )
+    }
+}
+
+tasks.named("distTar") {
+    compression = Compression.GZIP
+}
+
+jreleaser {
+    project {
+        name = 'ycsb-dynamodb'
+        description = 'Amazon DynamoDB YCSB implementation'
+        website = 'https://github.com/mminichino/ycsb-dynamodb'
+        authors = ['Michael Minichino']
+        license = 'Apache-2.0'
+        copyright = "2026 Michael Minichino"
+    }
+
+    release {
+        github {
+            repoOwner = 'mminichino'
+            name = 'ycsb-dynamodb'
+            branch = 'main'
+            // Recreate the GitHub release for the current build.gradle version on each publish.
+            overwrite = true
+            // Avoid listing/closing milestones; GITHUB_TOKEN with contents:write cannot use that API.
+            milestone {
+                close = false
+            }
+            changelog {
+                enabled = false
+            }
+        }
+    }
+
+    distributions {
+        app {
+            distributionType = 'JAVA_BINARY'
+            artifacts {
+                artifact {
+                    path = "build/distributions/{{projectName}}-{{projectVersion}}.zip"
+                }
+            }
+        }
+    }
+}
