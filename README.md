@@ -1,5 +1,5 @@
-# DynamoDB YCSB 1.0.0
-This package is a YCSB implementation to test Amazon DynamoDB (and DynamoDB-compatible endpoints such as DynamoDB Local). It is based on YCSB core 0.18.8 and the AWS SDK for Java v2.
+# DynamoDB YCSB 1.0.1
+This package is a YCSB implementation to test Amazon DynamoDB (and DynamoDB-compatible endpoints such as DynamoDB Local). It is based on YCSB core 0.18.9 and the AWS SDK for Java v2.
 
 ## Requirements
 - Java 17 JRE or JDK
@@ -11,7 +11,7 @@ This package is a YCSB implementation to test Amazon DynamoDB (and DynamoDB-comp
 ### 1. Set up YCSB
 Download the distribution to begin testing.
 ```
-curl -OLs https://github.com/mminichino/ycsb-dynamodb/releases/download/v1.0.0/ycsb-dynamodb-1.0.0.zip
+curl -OLs https://github.com/mminichino/ycsb-dynamodb/releases/download/v1.0.1/ycsb-dynamodb-1.0.1.zip
 ```
 ```
 unzip ycsb-dynamodb-1.0.0.zip

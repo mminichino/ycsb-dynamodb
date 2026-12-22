@@ -11,14 +11,14 @@ plugins {
 }
 
 group = 'com.codelry.util.ycsb.dynamodb'
-version = '1.0.0'
+version = '1.0.1'
 
 repositories {
     mavenCentral()
 }
 
 dependencies {
-    implementation 'com.codelry.util.ycsb:ycsb-core:0.18.8'
+    implementation 'com.codelry.util.ycsb:ycsb-core:0.18.9'
     implementation platform('software.amazon.awssdk:bom:2.61.0')
     implementation 'software.amazon.awssdk:dynamodb'
     implementation 'software.amazon.awssdk:apache-client'
